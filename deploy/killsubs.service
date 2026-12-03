@@ -1,0 +1,19 @@
+[Unit]
+Description=KillSubs Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=__ROOT__
+ExecStart=__ROOT__/.venv/bin/killsubs --env __ROOT__/.env run
+Restart=always
+RestartSec=15
+UMask=0077
+# hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=__ROOT__/data
+
+[Install]
+WantedBy=default.target

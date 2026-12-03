@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "killsubs"
+version = "0.1.0"
+description = "Personal agent that finds recurring charges in Gmail and Android SMS and reports them on Telegram."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+killsubs = "killsubs.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
