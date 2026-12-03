@@ -8,3 +8,4 @@ data/
 client_secret*.json
 .pytest_cache/
 *.egg-info/
+killsubs-*.zip
