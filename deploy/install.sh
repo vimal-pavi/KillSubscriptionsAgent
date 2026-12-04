@@ -3,14 +3,44 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-command -v python3 >/dev/null || { echo "python3 (3.11+) is required"; exit 1; }
-python3 - <<'PY' || { echo "Python 3.11+ required"; exit 1; }
-import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)
-PY
-python3 -m venv .venv
+unset PYTHONPATH PYTHONHOME DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH
+
+# Pick a Python 3.11+. Avoid Anaconda/conda Pythons: their bundled OpenSSL clashes with
+# the `cryptography` wheel ("symbol not found in flat namespace"). Override with PYTHON=/path.
+is_ok() {
+  [ -x "$1" ] || return 1
+  case "$("$1" -c 'import sys; print(sys.prefix)' 2>/dev/null)" in
+    *conda*|*miniforge*|*mambaforge*|*anaconda*) return 1 ;;
+  esac
+  "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null
+}
+PY="${PYTHON:-}"
+if [ -z "$PY" ]; then
+  for c in /opt/homebrew/bin/python3.13 /opt/homebrew/bin/python3.12 /opt/homebrew/bin/python3.11 \
+           /usr/local/bin/python3.13 /usr/local/bin/python3.12 /usr/local/bin/python3.11 \
+           /usr/bin/python3 "$(command -v python3.13 || true)" "$(command -v python3.12 || true)" \
+           "$(command -v python3.11 || true)" "$(command -v python3 || true)"; do
+    if [ -n "$c" ] && is_ok "$c"; then PY="$c"; break; fi
+  done
+fi
+if [ -z "$PY" ]; then
+  echo "Need a non-Anaconda Python 3.11 or newer."
+  [ "$(uname -s)" = Darwin ] && echo "Install one with:  brew install python@3.12   then run this script again."
+  exit 1
+fi
+echo "Using Python: $PY ($("$PY" --version))"
+
+"$PY" -m venv --clear .venv
 .venv/bin/pip install --upgrade pip >/dev/null
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install --prefer-binary -r requirements.txt
 .venv/bin/pip install -e . --no-deps
+if ! .venv/bin/python -c "import cryptography.fernet, telegram, googleapiclient, anthropic, defusedxml" 2>/tmp/killsubs-import.err; then
+  echo; echo "Installed packages fail to load:"; tail -3 /tmp/killsubs-import.err
+  echo "Try: conda deactivate (until the prompt no longer shows '(base)'), then rerun with"
+  echo "     PYTHON=/opt/homebrew/bin/python3.12 ./deploy/install.sh"
+  exit 1
+fi
+echo "Packages OK."
 umask 077
 [ -f .env ] || .venv/bin/killsubs init
 chmod 600 .env
