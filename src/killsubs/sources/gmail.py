@@ -66,8 +66,9 @@ class OAuthManager:
         self._pending: dict[str, tuple[Flow, float]] = {}
         self._lock = threading.Lock()
 
-    def start(self) -> str:
-        flow = Flow.from_client_config(self._cfg, scopes=SCOPES, redirect_uri=REDIRECT_URI)
+    def start(self, port: int | None = None) -> str:
+        redirect = f"http://127.0.0.1:{port}" if port else REDIRECT_URI
+        flow = Flow.from_client_config(self._cfg, scopes=SCOPES, redirect_uri=redirect)
         state = secrets.token_urlsafe(24)
         url, _ = flow.authorization_url(
             access_type="offline", prompt="consent select_account", include_granted_scopes="false", state=state

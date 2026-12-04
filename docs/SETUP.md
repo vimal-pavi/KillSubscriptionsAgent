@@ -48,9 +48,8 @@ connections can't be decrypted (you'd just reconnect them).
    `systemctl --user restart killsubs` (Linux/Pi) or `launchctl kickstart -k gui/$(id -u)/com.killsubs.bot` (macOS).
 3. From now on the bot ignores everyone else.
 
-## 6. Connect Gmail (from your phone, once per account)
-Send `/connect` and follow the steps in the reply. After you approve, your browser shows a **localhost page that
-fails to load. That's expected.** Copy that page's full address and paste it to the bot. Repeat for each account.
+## 6. Connect Gmail (on your Mac, once per account)
+Send `/connect` **from Telegram on the Mac running KillSubs** (Telegram for Mac or web.telegram.org) and click the link. After you approve, the browser says **"Gmail connected"** and the bot confirms. No copying needed. (On a phone, Telegram's built-in browser has no address bar, so do this step on the Mac.)
 
 ## 7. Send your SMS (Android)
 Send `/sms` for the steps. In short: install **SMS Backup & Restore**, back up **Messages**, and share the `.xml` to the bot.

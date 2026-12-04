@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+from html import escape
 import logging
 import os
 import tempfile
@@ -19,6 +21,7 @@ from .config import Config, ensure_private_dir
 from .crypto import SecretBox
 from .db import DB
 from .extract import ClaudeExtractor
+from .oauth_loopback import LoopbackReceiver
 from .report import DECISION_LABEL, paginate
 from .scan import Scanner, WindowError, parse_window
 from .sources.gmail import OAuthFlowError, OAuthManager, revoke
@@ -48,12 +51,14 @@ I keep only bank and merchant money messages, with OTPs and long numbers masked,
 If the file is too big for Telegram, copy it into the <code>data/inbox</code> folder on the computer running me."""
 
 CONNECT_HELP = """<b>Connect a Gmail account (read-only)</b>
-1. Open this link and sign in to the account you want to add:
-{url}
-2. Google may say the app isn't verified. It's your own app: tap <i>Advanced → Go to … (unsafe)</i>.
-3. Allow <b>"Read your email"</b>. That's the only permission requested: I can't send, delete or change anything.
-4. Your browser then lands on a <b>localhost</b> page that won't load. <b>That's expected.</b> Copy the full address from the address bar and paste it here.
-The link expires in 10 minutes. I'll delete your pasted message straight away."""
+<b>Do this on the Mac where KillSubs runs</b> (Telegram for Mac or web.telegram.org), so it finishes by itself.
+1. Click: {link}
+   Or tap the long link below to copy it, then paste it into Chrome/Safari on the Mac:
+<code>{url}</code>
+2. Choose the account. If Google says the app isn't verified: <i>Advanced → Go to KillSubs (unsafe)</i>. It's your own app.
+3. Allow <b>"Read your email"</b>, the only permission requested. I can't send, delete or change anything.
+4. The browser shows <b>"Gmail connected"</b> and I confirm here.
+The link works for 10 minutes. Send /connect again for each extra account."""
 
 
 class KillSubsBot:
@@ -75,6 +80,7 @@ class KillSubsBot:
         except OAuthFlowError as e:
             log.warning("Gmail connect disabled: %s", e)
         self.scan_task: asyncio.Task | None = None
+        self.loopback: LoopbackReceiver | None = None
 
     # ------------------------------------------------------------ plumbing
     def build(self) -> Application:
@@ -91,7 +97,7 @@ class KillSubsBot:
         for name, fn in cmds.items():
             app.add_handler(CommandHandler(name, fn, filters=owner))
         app.add_handler(MessageHandler(owner & filters.Document.ALL, self.on_document))
-        app.add_handler(MessageHandler(owner & filters.TEXT & filters.Regex(r"localhost") , self.on_oauth_paste))
+        app.add_handler(MessageHandler(owner & filters.TEXT & filters.Regex(r"localhost|127\.0\.0\.1"), self.on_oauth_paste))
         app.add_handler(MessageHandler(owner & filters.TEXT & ~filters.COMMAND, self.on_other_text))
         app.add_handler(CallbackQueryHandler(self.on_button))
         app.add_error_handler(self.on_error)
@@ -228,8 +234,29 @@ class KillSubsBot:
         if not self.oauth:
             await self._send(update.effective_chat, "Gmail isn't set up yet: GOOGLE_CLIENT_SECRET_FILE is missing (see docs/SETUP.md).")
             return
-        url = self.oauth.start()
-        await self._send(update.effective_chat, CONNECT_HELP.format(url=f'<a href="{url}">Sign in with Google</a>'))
+        chat = update.effective_chat
+        if self.loopback:
+            await self.loopback.close()
+
+        async def on_redirect(full_url: str) -> tuple[bool, str]:
+            ok, text = await self._complete_oauth(full_url)
+            await self._send(chat, text)
+            return ok, ("Connected." if ok else re.sub(r"<[^>]+>", "", text))
+
+        self.loopback = LoopbackReceiver(on_redirect, timeout=600)
+        port = await self.loopback.start()
+        url = self.oauth.start(port)
+        await self._send(chat, CONNECT_HELP.format(link=f'<a href="{url}">Sign in with Google</a>', url=escape(url)))
+
+    async def _complete_oauth(self, url: str) -> tuple[bool, str]:
+        try:
+            email, token_json = await asyncio.to_thread(self.oauth.finish, url)
+        except OAuthFlowError as e:
+            return False, f"❌ {escape(str(e))}"
+        self.db.upsert_account(email, self.box.encrypt(token_json))
+        n = len(self.db.list_accounts())
+        return True, (f"✅ Connected <b>{escape(email)}</b> (read-only). {n} account(s) connected.\n"
+                      "Add another with /connect, or run /scan 7d.")
 
     async def on_oauth_paste(self, update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         msg = update.effective_message
@@ -241,16 +268,8 @@ class KillSubsBot:
         if not self.oauth or "code=" not in text:
             await self._send(update.effective_chat, "That doesn't look like the Google redirect address. Run /connect first.")
             return
-        try:
-            email, token_json = await asyncio.to_thread(self.oauth.finish, text)
-        except OAuthFlowError as e:
-            await self._send(update.effective_chat, f"❌ {e}")
-            return
-        self.db.upsert_account(email, self.box.encrypt(token_json))
-        n = len(self.db.list_accounts())
-        await self._send(update.effective_chat,
-                         f"✅ Connected <b>{email}</b> (read-only). {n} account(s) connected.\n"
-                         "Add another with /connect, or run /scan 7d.")
+        _, reply = await self._complete_oauth(text)
+        await self._send(update.effective_chat, reply)
 
     async def on_other_text(self, update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         await self._send(update.effective_chat, "I only understand commands. Try /help.")
