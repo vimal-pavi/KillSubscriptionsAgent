@@ -126,7 +126,7 @@ and **mandate registration** messages for recurring payments. These are the stro
 - [x] A12 `cli.py`: `init`, `run`, `import-sms`, `doctor`
 - [x] A13 End-to-end offline test: fake Gmail + SMS fixture + stubbed Claude → report (34 tests passing; Claude request shape verified against a mock server)
 - [x] A14 Deploy kit: systemd unit, install script for Pi/Linux/macOS, SETUP.md
-- [ ] A15 Commit; push to your GitHub repo (needs a repo from you)
+- [x] A15 Pushed to github.com/vimal-pavi/KillSubscriptionsAgent
 
 ### Phase B — Credentials (needs you, ~15 min, guided step by step)
 - [ ] B1 Create bot with @BotFather → token

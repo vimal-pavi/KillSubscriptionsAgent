@@ -32,7 +32,7 @@ You'll create three credentials, install the bot on your computer or Pi, then co
 ## 4. Install on your computer or Raspberry Pi
 Requires Python 3.11 or newer (Raspberry Pi OS Bookworm ships 3.11).
 ```bash
-git clone <your-repo-url> killsubs && cd killsubs
+git clone https://github.com/vimal-pavi/KillSubscriptionsAgent.git killsubs && cd killsubs
 ./deploy/install.sh
 ```
 The installer asks for the token, your Telegram user id (leave it empty for now), the Anthropic key and the
